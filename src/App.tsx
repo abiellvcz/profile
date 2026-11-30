@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/react";
 import { NeonCursorRibbon } from "./components/ui/NeonCursorRibbon";
 import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/sections/Hero";
