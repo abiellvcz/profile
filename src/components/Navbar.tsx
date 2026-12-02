@@ -14,7 +14,7 @@ const NAV_ITEMS = [
 const THEME_STORAGE_KEY = "biel-profile-theme";
 
 function getInitialTheme(): ThemeMode {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "dark";
   const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
   if (saved === "light" || saved === "dark") return saved;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -22,7 +22,17 @@ function getInitialTheme(): ThemeMode {
 
 function SunIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
     </svg>
@@ -31,7 +41,17 @@ function SunIcon() {
 
 function MoonIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
     </svg>
   );
@@ -40,6 +60,7 @@ function MoonIcon() {
 export function Navbar() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeHash, setActiveHash] = useState<string>("");
 
   useEffect(() => {
     const root = document.documentElement;
@@ -49,7 +70,7 @@ export function Navbar() {
 
     const timeout = window.setTimeout(() => {
       root.classList.remove("theme-transition");
-    }, 420);
+    }, 320);
 
     return () => window.clearTimeout(timeout);
   }, [theme]);
@@ -57,7 +78,7 @@ export function Navbar() {
   useEffect(() => {
     let rafId = 0;
 
-    const updateProgress = () => {
+    const updateProgressAndSection = () => {
       rafId = 0;
       const scrollTop = window.scrollY || document.documentElement.scrollTop;
       const docHeight =
@@ -65,20 +86,29 @@ export function Navbar() {
 
       if (docHeight <= 0) {
         setScrollProgress(0);
-        return;
+      } else {
+        const nextProgress = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100));
+        setScrollProgress(nextProgress);
       }
 
-      const nextProgress = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100));
-      setScrollProgress(nextProgress);
+      const offset = scrollTop + 140;
+      let current = "";
+      for (const item of NAV_ITEMS) {
+        const el = document.querySelector(item.href);
+        if (el instanceof HTMLElement && el.offsetTop <= offset) {
+          current = item.href;
+        }
+      }
+      setActiveHash(current);
     };
 
     const onScroll = () => {
       if (!rafId) {
-        rafId = window.requestAnimationFrame(updateProgress);
+        rafId = window.requestAnimationFrame(updateProgressAndSection);
       }
     };
 
-    updateProgress();
+    updateProgressAndSection();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
 
@@ -96,18 +126,26 @@ export function Navbar() {
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <a href="#top" className="brand-link">
-          <span className="brand-dot" aria-hidden="true" />
+        <a href="#top" className="brand-link" onClick={() => setActiveHash("")}>
+          <span className="brand-slash" aria-hidden="true">/</span>
           <span>{profile.identity.nickname}</span>
         </a>
 
         <div className="nav-right">
           <nav className="nav-menu" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => (
-              <a key={item.href} href={item.href} className="nav-item">
-                {item.label}
-              </a>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeHash === item.href;
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className={`nav-item${isActive ? " is-active" : ""}`}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <button

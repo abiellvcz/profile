@@ -19,7 +19,8 @@ export function Highlights() {
 
         <div className="highlights-grid">
           {highlights.map((item, index) => {
-            const isExternal = item.proofUrl?.startsWith("http");
+            const proofUrl = item.proofUrl?.trim();
+            const isExternal = proofUrl ? /^https?:\/\//i.test(proofUrl) : false;
 
             return (
               <Reveal
@@ -36,9 +37,9 @@ export function Highlights() {
                   </div>
                   <h3 className="highlight-title">{item.title}</h3>
                   <p className="highlight-desc">{item.description}</p>
-                  {item.proofUrl && (
+                  {proofUrl && (
                     <a
-                      href={item.proofUrl}
+                      href={proofUrl}
                       target={isExternal ? "_blank" : undefined}
                       rel={isExternal ? "noopener noreferrer" : undefined}
                       className="highlight-link"

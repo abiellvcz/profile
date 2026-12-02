@@ -30,23 +30,30 @@ export function About() {
         <div className="about-grid">
           <Reveal direction="up" delayMs={getStaggerDelay(1)}>
             <div className="surface-card">
-              <p className="card-label">Bio</p>
+              <div className="card-label-row">
+                <span className="card-index" aria-hidden="true">01</span>
+                <p className="card-label">Bio</p>
+              </div>
               <p className="about-bio">{bio}</p>
 
               <div className="focus-box">
-                <strong>Current focus:</strong> {currentFocus}
+                <span className="focus-label">Current focus</span>
+                <p className="focus-text">{currentFocus}</p>
               </div>
             </div>
           </Reveal>
 
           <Reveal direction="up" delayMs={getStaggerDelay(2)}>
             <div className="surface-card">
-              <p className="card-label">Details & Dates</p>
+              <div className="card-label-row">
+                <span className="card-index" aria-hidden="true">02</span>
+                <p className="card-label">Details & Dates</p>
+              </div>
               <dl className="meta-list">
                 {infoItems.map((item) => (
                   <div key={item.label} className="meta-item">
                     <dt>{item.label}</dt>
-                    <dd>{item.value}</dd>
+                    <dd className="meta-value">{item.value}</dd>
                   </div>
                 ))}
               </dl>

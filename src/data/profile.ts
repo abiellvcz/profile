@@ -107,7 +107,7 @@ export const profile: Profile = {
   dates: {
     birthDate: "2009-12-22",
     activeSince: "2025-02-05",
-    lastUpdated: "2026-11-26",
+    lastUpdated: "2026-12-02",
   },
 
   bio: "I'm a developer who enjoys turning ideas into reality through code. I spend my time experimenting, building interactive experiences, and exploring new ways to make the web more interesting. Always curious. Always creating. Never standing still.",

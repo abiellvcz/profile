@@ -12,9 +12,18 @@ function resolvePublicPath(path?: string): string {
   return `${import.meta.env.BASE_URL}${cleanPath}`;
 }
 
-function MomentCard({ moment, delayMs }: { moment: Moment; delayMs: number }) {
+function MomentCard({
+  moment,
+  index,
+  delayMs,
+}: {
+  moment: Moment;
+  index: number;
+  delayMs: number;
+}) {
   const [imgError, setImgError] = useState(false);
   const imgSrc = resolvePublicPath(moment.image);
+  const indexLabel = String(index + 1).padStart(2, "0");
 
   return (
     <Reveal direction="up" delayMs={delayMs}>
@@ -33,10 +42,13 @@ function MomentCard({ moment, delayMs }: { moment: Moment; delayMs: number }) {
         </div>
 
         <div className="moment-body">
-          <div className="moment-top">
-            <h4 className="moment-title">{moment.title}</h4>
+          <div className="moment-meta-row">
+            <span className="moment-index" aria-hidden="true">
+              {indexLabel}
+            </span>
             <span className="moment-category">{moment.category}</span>
           </div>
+          <h4 className="moment-title">{moment.title}</h4>
           <p className="moment-caption">{moment.caption}</p>
         </div>
       </article>
@@ -88,6 +100,9 @@ export function Interests() {
                 delayMs={getStaggerDelay(index)}
               >
                 <article className="hobby-card">
+                  <span className="hobby-index" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
                   <div>
                     <h4 className="hobby-name">{hobby.name}</h4>
                     {hobby.description && (
@@ -103,9 +118,7 @@ export function Interests() {
         <div className="moments-block">
           <Reveal delayMs={getStaggerDelay(1)}>
             <div className="moments-header-row">
-              <h3 className="subsection-title" style={{ margin: 0 }}>
-                Snapshots
-              </h3>
+              <h3 className="subsection-title moments-title">Snapshots</h3>
 
               <div className="moment-filter-bar" role="tablist" aria-label="Filter moments">
                 {filterOptions.map((option) => {
@@ -133,6 +146,7 @@ export function Interests() {
               <MomentCard
                 key={moment.id}
                 moment={moment}
+                index={index}
                 delayMs={getStaggerDelay(index)}
               />
             ))}
