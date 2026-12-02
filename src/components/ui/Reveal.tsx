@@ -24,37 +24,48 @@ export function Reveal({
   delayMs = 0,
   durationMs = MOTION_CONFIG.baseMs,
   distancePx = MOTION_CONFIG.defaultDistancePx,
-  threshold = MOTION_CONFIG.observerThreshold,
+  threshold = 0.01,
   once = true,
 }: RevealProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
   const [isVisible, setIsVisible] = useState<boolean>(prefersReducedMotion);
+  const hasRevealedRef = useRef<boolean>(prefersReducedMotion);
 
   useEffect(() => {
     if (prefersReducedMotion) {
+      hasRevealedRef.current = true;
+      setIsVisible(true);
+      return;
+    }
+
+    if (once && hasRevealedRef.current) {
       setIsVisible(true);
       return;
     }
 
     const node = containerRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
+      hasRevealedRef.current = true;
       setIsVisible(true);
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+        for (const entry of entries) {
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+            hasRevealedRef.current = true;
             setIsVisible(true);
             if (once) {
               observer.unobserve(entry.target);
+              observer.disconnect();
+              break;
             }
           } else if (!once) {
             setIsVisible(false);
           }
-        });
+        }
       },
       {
         threshold,
@@ -85,7 +96,7 @@ export function Reveal({
         transitionDuration: `${durationMs}ms`,
         transitionTimingFunction: MOTION_CONFIG.easing,
         transitionDelay: `${delayMs}ms`,
-        willChange: "opacity, transform",
+        willChange: isVisible ? "auto" : "opacity, transform",
       };
 
   return (
