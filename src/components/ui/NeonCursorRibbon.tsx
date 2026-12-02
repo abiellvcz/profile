@@ -32,11 +32,12 @@ function hexToRgba(hex: string, alpha: number): string {
     const b = parseInt(clean.slice(4, 6), 16);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
-  return `rgba(96, 165, 250, ${alpha})`;
+  return `rgba(250, 250, 250, ${alpha})`;
 }
 
-function drawSmoothEdge(ctx: CanvasRenderingContext2D, pts: Vec2[]) {
-  if (pts.length < 2) return;
+function traceSmoothPath(ctx: CanvasRenderingContext2D, pts: Vec2[]) {
+  if (pts.length === 0) return;
+  ctx.lineTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length - 1; i++) {
     const midX = (pts[i].x + pts[i + 1].x) * 0.5;
     const midY = (pts[i].y + pts[i + 1].y) * 0.5;
@@ -47,140 +48,163 @@ function drawSmoothEdge(ctx: CanvasRenderingContext2D, pts: Vec2[]) {
 }
 
 export function NeonCursorRibbon({
-  color = "#60a5fa",
-  coreColor = "#ffffff",
-  glowColor = "rgba(59, 130, 246, 0.55)",
-  curvePoints = 60,
-  headRadius = 4.2,
-  tailRadius = 0.15,
-  sleepRadiusX = 16,
-  sleepRadiusY = 10,
-  sleepTimeCoefX = 0.0018,
-  sleepTimeCoefY = 0.0024,
+  color = "#a1a1aa",
+  coreColor = "#fafafa",
+  glowColor = "rgba(250, 250, 250, 0.14)",
+  curvePoints = 48,
+  headRadius = 3.2,
+  tailRadius = 0.2,
+  sleepRadiusX = 14,
+  sleepRadiusY = 9,
+  sleepTimeCoefX = 0.002,
+  sleepTimeCoefY = 0.0026,
 }: NeonCursorRibbonProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
     if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pointCount = Math.max(8, Math.floor(curvePoints));
     let width = window.innerWidth;
     let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     resize();
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", resize, { passive: true });
 
     const pointer: Vec2 = { x: width * 0.5, y: height * 0.5 };
     const head: Vec2 = { x: pointer.x, y: pointer.y };
-    const trail: Vec2[] = Array.from({ length: curvePoints }, () => ({
+    const trail: Vec2[] = Array.from({ length: pointCount }, () => ({
       x: pointer.x,
       y: pointer.y,
     }));
 
     let hasPointer = false;
+    let isInsideWindow = true;
     let lastMoveTime = performance.now();
-    let sleepTime = 0;
-    let smoothNx = 0;
-    let smoothNy = -1;
+    let prevFrameTime = performance.now();
+    let sleepElapsed = 0;
+    let fadeAlpha = 0;
     let rafId = 0;
+
+    const snapAllTo = (x: number, y: number) => {
+      head.x = x;
+      head.y = y;
+      for (let i = 0; i < trail.length; i++) {
+        trail[i].x = x;
+        trail[i].y = y;
+      }
+    };
 
     const onMouseMove = (e: MouseEvent) => {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
+      isInsideWindow = true;
       lastMoveTime = performance.now();
-      sleepTime = 0;
+      sleepElapsed = 0;
 
       if (!hasPointer) {
         hasPointer = true;
-        head.x = pointer.x;
-        head.y = pointer.y;
-        for (let i = 0; i < trail.length; i++) {
-          trail[i].x = pointer.x;
-          trail[i].y = pointer.y;
-        }
+        snapAllTo(pointer.x, pointer.y);
       }
     };
 
-    const onMouseLeave = () => {
-      hasPointer = false;
+    const onMouseOut = (e: MouseEvent) => {
+      if (!e.relatedTarget) {
+        isInsideWindow = false;
+      }
     };
 
-    const drawRibbon = (points: Vec2[]) => {
-      if (points.length < 3) return;
+    const onWindowBlur = () => {
+      isInsideWindow = false;
+    };
 
-      const leftEdge: Vec2[] = [];
-      const rightEdge: Vec2[] = [];
+    const drawRibbon = (points: Vec2[], alphaMultiplier: number) => {
+      if (points.length < 3 || alphaMultiplier <= 0.01) return;
+
+      const leftEdge: Vec2[] = new Array(points.length);
+      const rightEdge: Vec2[] = new Array(points.length);
+
+      let prevNx = 0;
+      let prevNy = -1;
 
       for (let i = 0; i < points.length; i++) {
         const curr = points[i];
         const prev = points[Math.max(0, i - 1)];
         const next = points[Math.min(points.length - 1, i + 1)];
 
-        const dx = next.x - prev.x;
-        const dy = next.y - prev.y;
-        const len = Math.hypot(dx, dy);
+        const tx = next.x - prev.x;
+        const ty = next.y - prev.y;
+        const tLen = Math.hypot(tx, ty);
 
-        if (len > 0.0001) {
-          const rawNx = -dy / len;
-          const rawNy = dx / len;
-          // Interpolasi normal secara kontinu tanpa batas putus/reset
-          smoothNx += (rawNx - smoothNx) * 0.45;
-          smoothNy += (rawNy - smoothNy) * 0.45;
-          const nLen = Math.hypot(smoothNx, smoothNy) || 1;
-          smoothNx /= nLen;
-          smoothNy /= nLen;
+        let nx = prevNx;
+        let ny = prevNy;
+
+        if (tLen > 0.001) {
+          nx = -ty / tLen;
+          ny = tx / tLen;
+          // Cegah pembalikan arah 180 derajat mendadak pada normal
+          if (nx * prevNx + ny * prevNy < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          prevNx = nx;
+          prevNy = ny;
         }
 
         const t = i / (points.length - 1);
-        const taper = Math.pow(1 - t, 2.2);
-        const radius = headRadius * taper + tailRadius * (1 - taper);
+        const taper = Math.pow(1 - t, 2.4);
+        const radius = Math.max(0.1, headRadius * taper + tailRadius * (1 - taper));
 
-        leftEdge.push({
-          x: curr.x + smoothNx * radius,
-          y: curr.y + smoothNy * radius,
-        });
-        rightEdge.push({
-          x: curr.x - smoothNx * radius,
-          y: curr.y - smoothNy * radius,
-        });
+        leftEdge[i] = {
+          x: curr.x + nx * radius,
+          y: curr.y + ny * radius,
+        };
+        rightEdge[i] = {
+          x: curr.x - nx * radius,
+          y: curr.y - ny * radius,
+        };
       }
 
       const start = points[0];
       const end = points[points.length - 1];
       const grad = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
-      grad.addColorStop(0, coreColor);
-      grad.addColorStop(0.15, color);
-      grad.addColorStop(0.65, hexToRgba(color, 0.32));
+      grad.addColorStop(0, hexToRgba(coreColor, 0.9 * alphaMultiplier));
+      grad.addColorStop(0.2, hexToRgba(color, 0.72 * alphaMultiplier));
+      grad.addColorStop(0.7, hexToRgba(color, 0.22 * alphaMultiplier));
       grad.addColorStop(1, hexToRgba(color, 0));
 
       ctx.save();
-      ctx.shadowBlur = 7;
+      ctx.globalAlpha = alphaMultiplier;
+      ctx.shadowBlur = 4;
       ctx.shadowColor = glowColor;
       ctx.fillStyle = grad;
 
       ctx.beginPath();
       ctx.moveTo(leftEdge[0].x, leftEdge[0].y);
-      drawSmoothEdge(ctx, leftEdge);
+      traceSmoothPath(ctx, leftEdge);
       ctx.lineTo(end.x, end.y);
 
       const reversedRight = [...rightEdge].reverse();
-      ctx.lineTo(reversedRight[0].x, reversedRight[0].y);
-      drawSmoothEdge(ctx, reversedRight);
+      traceSmoothPath(ctx, reversedRight);
 
       ctx.closePath();
       ctx.fill();
@@ -188,47 +212,61 @@ export function NeonCursorRibbon({
     };
 
     const render = (now: number) => {
+      const rawDt = now - prevFrameTime;
+      prevFrameTime = now;
+      const dt = Math.min(48, Math.max(1, rawDt));
+      const frameScale = dt / 16.667;
+
       ctx.clearRect(0, 0, width, height);
 
-      if (hasPointer) {
+      const shouldShow = hasPointer && isInsideWindow;
+      const targetAlpha = shouldShow ? 1 : 0;
+      const alphaLerp = 1 - Math.pow(1 - 0.16, frameScale);
+      fadeAlpha += (targetAlpha - fadeAlpha) * alphaLerp;
+
+      if (hasPointer && fadeAlpha > 0.01) {
         const idleDuration = now - lastMoveTime;
         let targetX = pointer.x;
         let targetY = pointer.y;
 
-        if (idleDuration > 550) {
-          sleepTime += 16;
+        if (idleDuration > 600) {
+          sleepElapsed += dt;
           targetX =
-            pointer.x + Math.cos(sleepTime * sleepTimeCoefX) * sleepRadiusX;
+            pointer.x + Math.cos(sleepElapsed * sleepTimeCoefX) * sleepRadiusX;
           targetY =
-            pointer.y + Math.sin(sleepTime * sleepTimeCoefY) * sleepRadiusY;
+            pointer.y + Math.sin(sleepElapsed * sleepTimeCoefY) * sleepRadiusY;
         }
 
-        head.x += (targetX - head.x) * 0.34;
-        head.y += (targetY - head.y) * 0.34;
+        const headLerp = 1 - Math.pow(1 - 0.36, frameScale);
+        head.x += (targetX - head.x) * headLerp;
+        head.y += (targetY - head.y) * headLerp;
 
         trail[0].x = head.x;
         trail[0].y = head.y;
 
+        const followLerp = 1 - Math.pow(1 - 0.55, frameScale);
         for (let i = 1; i < trail.length; i++) {
-          trail[i].x += (trail[i - 1].x - trail[i].x) * 0.52;
-          trail[i].y += (trail[i - 1].y - trail[i].y) * 0.52;
+          trail[i].x += (trail[i - 1].x - trail[i].x) * followLerp;
+          trail[i].y += (trail[i - 1].y - trail[i].y) * followLerp;
         }
 
-        drawRibbon(trail);
+        drawRibbon(trail, fadeAlpha);
       }
 
       rafId = requestAnimationFrame(render);
     };
 
     window.addEventListener("mousemove", onMouseMove, { passive: true });
-    document.addEventListener("mouseleave", onMouseLeave);
+    document.addEventListener("mouseout", onMouseOut);
+    window.addEventListener("blur", onWindowBlur);
     rafId = requestAnimationFrame(render);
 
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseleave", onMouseLeave);
+      document.removeEventListener("mouseout", onMouseOut);
+      window.removeEventListener("blur", onWindowBlur);
     };
   }, [
     color,
